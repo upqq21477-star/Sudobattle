@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>數獨戰場</title>
+<style>
+:root {
+  --bg:#07090f; --bg2:#0d1020; --bg3:#131828;
+  --border:#1a2035; --border2:#232d48;
+  --blue:#3a8eff; --blue-dim:#1a3a70; --blue-glow:rgba(58,142,255,0.25);
+  --red:#ff3a5c;  --red-dim:#70151f;  --red-glow:rgba(255,58,92,0.25);
+  --green:#3ddc84; --green-dim:#0d4025; --green-glow:rgba(61,220,132,0.2);
+  --gold:#f0c040; --gold-glow:rgba(240,192,64,0.2);
+  --text:#c8d8f0; --muted:#445070; --dim:#2a3550;
+  --cell-size:min(9.8vw,54px);
+  --skill-blue:#5aabff; --skill-red:#ff6080;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow-x:hidden;}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;}
+
+/* ── NOISE + GRID TEXTURE ── */
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  background-size:200px;opacity:.5;}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(rgba(58,142,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(58,142,255,0.025) 1px,transparent 1px);
+  background-size:36px 36px;}
+
+.screen{display:none;position:relative;z-index:1;}
+.screen.active{display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:16px 12px 48px;}
+
+/* ══════════════════════════════════════
+   TITLE SCREEN
+══════════════════════════════════════ */
+#screen-title{justify-content:center;gap:0;}
+.title-logo{
+  font-size:clamp(36px,11vw,64px);font-weight:900;letter-spacing:6px;
+  margin-top:60px;margin-bottom:6px;
+  background:linear-gradient(135deg,var(--blue) 0%,var(--gold) 50%,var(--red) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 30px rgba(58,142,255,0.3));
+}
+.title-sub{font-size:11px;letter-spacing:5px;color:var(--muted);margin-bottom:48px;}
+
+.room-panel{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;margin-bottom:24px;}
+.room-btn{
+  padding:14px 0;border:1px solid var(--border2);background:var(--bg2);
+  color:var(--text);font-size:15px;font-weight:700;letter-spacing:3px;
+  cursor:pointer;border-radius:6px;transition:all .2s;
+}
+.room-btn.primary{
+  background:linear-gradient(135deg,var(--blue-dim),rgba(58,142,255,0.4));
+  border-color:var(--blue);color:white;
+  box-shadow:0 4px 24px rgba(58,142,255,0.2);
+}
+.room-btn.primary:hover{box-shadow:0 4px 32px rgba(58,142,255,0.4);transform:translateY(-1px);}
+.room-btn.solo{background:linear-gradient(135deg,var(--green-dim),rgba(61,220,132,0.3));border-color:var(--green);color:white;box-shadow:0 4px 24px rgba(61,220,132,0.15);}
+.room-btn.solo:hover{box-shadow:0 4px 32px rgba(61,220,132,0.35);transform:translateY(-1px);}
+.room-btn:hover{border-color:var(--border);background:var(--bg3);}
+
+/* ══════════════════════════════════════
+   DIFFICULTY SCREEN
+══════════════════════════════════════ */
+#screen-difficulty{justify-content:center;gap:0;}
+.diff-title{font-size:18px;font-weight:700;letter-spacing:4px;color:var(--gold);margin-top:48px;margin-bottom:6px;}
+.diff-sub{font-size:11px;color:var(--muted);letter-spacing:2px;margin-bottom:28px;}
+.diff-grid{width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px;margin-bottom:24px;}
+.diff-btn{
+  padding:14px 18px;border:1px solid var(--border2);background:var(--bg2);
+  color:var(--text);font-size:14px;font-weight:700;letter-spacing:2px;
+  cursor:pointer;border-radius:6px;transition:all .2s;
+  display:flex;justify-content:space-between;align-items:center;
+}
+.diff-btn:hover{border-color:var(--border);background:var(--bg3);transform:translateX(3px);}
+.diff-btn.d1{border-left:3px solid #3ddc84;}
+.diff-btn.d2{border-left:3px solid var(--blue);}
+.diff-btn.d3{border-left:3px solid var(--gold);}
+.diff-btn.d4{border-left:3px solid #ff8c40;}
+.diff-btn.d5{border-left:3px solid var(--red);}
+.diff-tag{font-size:9px;letter-spacing:1px;opacity:.6;font-weight:400;}
+.diff-back{margin-top:8px;font-size:12px;color:var(--muted);letter-spacing:2px;
+  background:none;border:none;cursor:pointer;padding:8px;}
+.diff-back:hover{color:var(--text);}
+
+.room-input{
+  padding:12px 14px;background:var(--bg3);border:1px solid var(--border2);
+  border-radius:6px;color:var(--text);font-size:16px;letter-spacing:4px;
+  text-align:center;outline:none;font-family:inherit;
+  transition:border-color .2s;
+}
+.room-input:focus{border-color:var(--blue);}
+.room-input::placeholder{color:var(--muted);letter-spacing:2px;font-size:13px;}
+
+.status-msg{font-size:12px;color:var(--muted);letter-spacing:1px;text-align:center;min-height:20px;}
+.status-msg.ok{color:var(--green);}
+.status-msg.err{color:var(--red);}
+
+.divider-line{width:100%;max-width:340px;height:1px;background:var(--border);margin:8px 0;}
+
+/* ══════════════════════════════════════
+   WAITING SCREEN
+══════════════════════════════════════ */
+#screen-wait{justify-content:center;gap:16px;}
+.wait-title{font-size:20px;font-weight:700;letter-spacing:3px;color:var(--gold);}
+.room-code-display{
+  font-size:clamp(32px,10vw,52px);font-weight:900;letter-spacing:12px;
+  color:var(--blue);font-variant-numeric:tabular-nums;
+  text-shadow:0 0 30px rgba(58,142,255,0.4);
+}
+.wait-sub{font-size:12px;color:var(--muted);letter-spacing:2px;}
+.pulse-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);
+  animation:pulse 1.4s ease infinite;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.6)}}
+
+/* ══════════════════════════════════════
+   GAME SCREEN
+══════════════════════════════════════ */
+/* Scorebar */
+.scorebar{display:flex;justify-content:space-between;align-items:center;
+  width:100%;max-width:520px;margin-bottom:8px;
+  padding:10px 14px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;}
+.score-side{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:70px;}
+.score-name{font-size:10px;letter-spacing:2px;}
+.score-name.blue{color:var(--blue);} .score-name.red{color:var(--red);}
+.score-val{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;}
+.score-val.blue{color:var(--blue);} .score-val.red{color:var(--red);}
+.timer-box{text-align:center;}
+.timer{font-size:22px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;}
+.timer-label{font-size:9px;color:var(--muted);letter-spacing:1px;}
+
+/* Status bar */
+.status-bar{width:100%;max-width:520px;padding:7px 14px;
+  background:var(--bg2);border:1px solid var(--border);border-radius:6px;
+  font-size:12px;color:var(--muted);text-align:center;letter-spacing:1px;
+  min-height:30px;margin-bottom:6px;}
+
+/* Sudoku Grid */
+.sudoku{display:grid;grid-template-columns:repeat(9,var(--cell-size));
+  grid-template-rows:repeat(9,var(--cell-size));
+  border:2px solid #4a5880;gap:0;margin:4px 0;}
+.cell{width:var(--cell-size);height:var(--cell-size);
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  font-size:clamp(13px,3.8vw,21px);font-weight:700;
+  border:1px solid var(--border);cursor:pointer;position:relative;
+  transition:background .12s;user-select:none;background:var(--bg2);}
+.cell.given{color:#8898b8;cursor:default;background:#0b0e18;}
+.cell.player-p{color:var(--blue);}
+.cell.player-a{color:var(--red);}
+.cell.third{color:var(--green);background:rgba(61,220,132,0.05);}
+.cell.selected{background:rgba(58,142,255,0.15)!important;outline:2px solid var(--blue);outline-offset:-2px;}
+.cell.highlight{background:rgba(58,142,255,0.05);}
+.cell.error-flash{animation:errFlash .5s ease;}
+.cell.bomb-cell::after{content:'💣';position:absolute;top:1px;right:2px;font-size:9px;line-height:1;}
+.cell[data-col="2"],.cell[data-col="5"]{border-right:2px solid #3a4a70;}
+.cell[data-row="2"],.cell[data-row="5"]{border-bottom:2px solid #3a4a70;}
+@keyframes errFlash{0%,100%{background:var(--bg2)}50%{background:rgba(255,58,92,0.3);}}
+@keyframes bonusFlash{0%,100%{}50%{box-shadow:inset 0 0 14px rgba(240,192,64,0.7);}}
+@keyframes thirdFlash{0%,100%{}40%{background:rgba(61,220,132,0.2);}}
+.cell.third-anim{animation:thirdFlash .6s ease;}
+.cell.claimed-flash{animation:claimedFlash .5s ease;}
+@keyframes claimedFlash{0%,100%{}50%{box-shadow:inset 0 0 16px rgba(58,142,255,0.8);}}
+
+/* Numpad */
+.numpad{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;
+  width:100%;max-width:520px;margin:6px 0;}
+.num-btn{aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+  background:var(--bg2);border:1px solid var(--border2);color:var(--text);
+  font-size:clamp(13px,4vw,19px);font-weight:700;cursor:pointer;border-radius:4px;
+  transition:all .12s;}
+.num-btn:active{background:var(--blue-dim);border-color:var(--blue);transform:scale(.93);}
+
+/* ══════════════════════════════════════
+   SKILL PANEL
+══════════════════════════════════════ */
+.skill-panel{width:100%;max-width:520px;margin-top:6px;}
+.skill-header{display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:6px;padding:0 2px;}
+.skill-title{font-size:10px;letter-spacing:2px;color:var(--muted);}
+.skill-draw-timer{font-size:10px;color:var(--gold);font-variant-numeric:tabular-nums;}
+
+.skill-hand{display:flex;gap:8px;flex-wrap:wrap;}
+.skill-card{
+  flex:1;min-width:90px;max-width:140px;
+  padding:10px 10px 8px;
+  background:var(--bg2);border:1px solid var(--border2);
+  border-radius:6px;cursor:pointer;transition:all .2s;position:relative;
+  display:flex;flex-direction:column;gap:4px;
+}
+.skill-card:hover{border-color:var(--gold);box-shadow:0 0 16px var(--gold-glow);}
+.skill-card.my-card{border-color:var(--blue-dim);}
+.skill-card.my-card:hover{border-color:var(--blue);box-shadow:0 0 16px var(--blue-glow);}
+.skill-card.queued{border-color:var(--gold);box-shadow:0 0 12px var(--gold-glow);
+  animation:cardPulse 1.5s ease infinite;}
+@keyframes cardPulse{0%,100%{box-shadow:0 0 8px var(--gold-glow)}50%{box-shadow:0 0 20px rgba(240,192,64,0.4)}}
+.skill-card .sk-icon{font-size:20px;line-height:1;}
+.skill-card .sk-name{font-size:11px;font-weight:700;color:var(--text);line-height:1.2;}
+.skill-card .sk-desc{font-size:9px;color:var(--muted);line-height:1.3;}
+.skill-card .sk-badge{position:absolute;top:5px;right:6px;font-size:8px;
+  padding:1px 4px;border-radius:3px;font-weight:700;letter-spacing:.5px;}
+.skill-card .sk-badge.queued-badge{background:rgba(240,192,64,0.15);color:var(--gold);border:1px solid rgba(240,192,64,0.3);}
+
+.skill-effect-bar{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;}
+.effect-chip{font-size:10px;padding:3px 8px;border-radius:12px;font-weight:700;}
+.effect-chip.blocked{background:rgba(255,58,92,0.15);color:var(--red);border:1px solid rgba(255,58,92,0.3);}
+.effect-chip.trapped{background:rgba(240,192,64,0.15);color:var(--gold);border:1px solid rgba(240,192,64,0.3);}
+.effect-chip.reflect{background:rgba(61,220,132,0.15);color:var(--green);border:1px solid rgba(61,220,132,0.3);}
+
+/* ══════════════════════════════════════
+   BATTLE + RESULT
+══════════════════════════════════════ */
+.battle-title{font-size:clamp(22px,7vw,36px);font-weight:900;letter-spacing:4px;
+  margin:20px 0 6px;color:var(--gold);}
+.battle-sub{font-size:12px;color:var(--muted);letter-spacing:2px;margin-bottom:20px;}
+.score-summary{display:flex;gap:16px;margin-bottom:20px;width:100%;max-width:480px;}
+.score-card{flex:1;padding:14px;background:var(--bg2);border-radius:6px;text-align:center;}
+.score-card.blue-card{border:1px solid var(--blue);}
+.score-card.red-card{border:1px solid var(--red);}
+.score-card .sc-name{font-size:11px;letter-spacing:2px;margin-bottom:4px;}
+.score-card .sc-val{font-size:28px;font-weight:700;}
+.blue-card .sc-name,.blue-card .sc-val{color:var(--blue);}
+.red-card  .sc-name,.red-card  .sc-val{color:var(--red);}
+
+.regions-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+  width:100%;max-width:480px;margin-bottom:16px;}
+.region-card{background:var(--bg2);border:1px solid var(--border);
+  border-radius:6px;padding:8px;text-align:center;transition:border-color .3s;}
+.region-card.blue-won{border-color:var(--blue);}
+.region-card.red-won{border-color:var(--red);}
+.region-card.dead{opacity:.4;}
+.region-title{font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:4px;}
+.soldier-row{display:flex;justify-content:center;gap:6px;align-items:center;}
+.soldier{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:9px;font-weight:700;border:2px solid;transition:all .3s;}
+.soldier.blue-s{background:rgba(58,142,255,0.12);border-color:var(--blue);color:var(--blue);}
+.soldier.red-s{background:rgba(255,58,92,0.12);border-color:var(--red);color:var(--red);}
+.soldier.gone{opacity:.2;transform:scale(.6);}
+.vs-text{font-size:9px;color:var(--muted);}
+.region-owner{font-size:10px;margin-top:4px;font-weight:700;}
+.region-owner.blue-own{color:var(--blue);}
+.region-owner.red-own{color:var(--red);}
+
+.combat-log{width:100%;max-width:480px;background:var(--bg2);border:1px solid var(--border);
+  border-radius:6px;padding:10px;max-height:200px;overflow-y:auto;margin-bottom:16px;font-size:12px;}
+.log-round{color:var(--gold);font-weight:700;padding:6px 0 2px;
+  border-top:1px solid var(--border);margin-top:4px;}
+.log-round:first-child{border-top:none;margin-top:0;}
+.log-entry{padding:2px 0;line-height:1.6;color:var(--text);}
+.log-entry .lb{color:var(--blue);font-weight:600;}
+.log-entry .lr{color:var(--red);font-weight:600;}
+.log-entry .lg{color:var(--gold);}
+.log-entry .lm{color:var(--muted);}
+.log-entry .lgreen{color:var(--green);}
+
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+.battle-btn{padding:11px 28px;background:var(--bg2);border:1px solid var(--gold);
+  color:var(--gold);font-size:13px;letter-spacing:2px;cursor:pointer;border-radius:4px;transition:all .2s;}
+.battle-btn:hover{background:rgba(240,192,64,0.08);}
+.battle-btn.primary{background:linear-gradient(135deg,rgba(58,142,255,0.15),rgba(58,142,255,0.3));
+  border-color:var(--blue);color:var(--blue);}
+
+.result-title{font-size:clamp(36px,12vw,72px);font-weight:900;letter-spacing:6px;margin:52px 0 12px;}
+.result-title.win{color:var(--blue);text-shadow:0 0 40px rgba(58,142,255,0.6);}
+.result-title.lose{color:var(--red);text-shadow:0 0 40px rgba(255,58,92,0.6);}
+.result-title.draw{color:var(--gold);}
+.result-sub{font-size:13px;color:var(--muted);letter-spacing:2px;margin-bottom:32px;}
+
+/* Notification toast */
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-80px);
+  background:var(--bg2);border:1px solid var(--border2);border-radius:8px;
+  padding:10px 20px;font-size:13px;font-weight:600;letter-spacing:1px;
+  z-index:999;transition:transform .3s ease;white-space:nowrap;
+  box-shadow:0 8px 32px rgba(0,0,0,0.5);}
+.toast.show{transform:translateX(-50%) translateY(0);}
+.toast.blue-toast{color:var(--blue);border-color:var(--blue);}
+.toast.red-toast{color:var(--red);border-color:var(--red);}
+.toast.green-toast{color:var(--green);border-color:var(--green);}
+.toast.gold-toast{color:var(--gold);border-color:var(--gold);}
+</style>
+</head>
+<body>
+
+<!-- ══════════════ TITLE ══════════════ -->
+<div id="screen-title" class="screen active">
+  <div class="title-logo">數獨戰場</div>
+  <div class="title-sub">SUDOKU BATTLE</div>
+
+  <div class="room-panel">
+    <button class="room-btn solo" onclick="openDifficulty('solo')">🤖 單人模式（對戰 AI）</button>
+    <div class="divider-line"></div>
+    <button class="room-btn primary" onclick="openDifficulty('create')">🏠 建立房間</button>
+    <div class="divider-line"></div>
+    <input class="room-input" id="join-code" type="text" maxlength="6"
+      placeholder="輸入房間號碼" oninput="this.value=this.value.toUpperCase()">
+    <button class="room-btn" onclick="openDifficulty('join')">🔗 加入房間</button>
+  </div>
+  <div class="status-msg" id="title-status"></div>
+</div>
+
+<!-- ══════════════ DIFFICULTY ══════════════ -->
+<div id="screen-difficulty" class="screen">
+  <div class="diff-title" id="diff-screen-title">選擇難度</div>
+  <div class="diff-sub" id="diff-screen-sub">影響空格數與 AI 速度</div>
+  <div class="diff-grid" id="diff-grid">
+    <!-- buttons injected by JS -->
+  </div>
+  <button class="diff-back" onclick="goTitle()">← 返回</button>
+</div>
+
+<!-- ══════════════ WAITING ══════════════ -->
+<div id="screen-wait" class="screen">
+  <div class="wait-title">等待對手加入</div>
+  <div class="room-code-display" id="display-room-code">------</div>
+  <div class="wait-sub">將房間號碼傳給對手</div>
+  <div style="margin-top:24px;display:flex;align-items:center;gap:8px;">
+    <div class="pulse-dot"></div>
+    <span style="font-size:12px;color:var(--muted);letter-spacing:1px;">等待連線中</span>
+  </div>
+  <button class="room-btn" style="max-width:200px;margin-top:32px;" onclick="goTitle()">取消</button>
+</div>
+
+<!-- ══════════════ GAME ══════════════ -->
+<div id="screen-game" class="screen">
+  <div class="scorebar">
+    <div class="score-side">
+      <div class="score-name blue" id="name-p">▶ 玩家</div>
+      <div class="score-val blue" id="p-score">0</div>
+    </div>
+    <div class="timer-box">
+      <div class="timer" id="timer">05:00</div>
+      <div class="timer-label">剩餘時間</div>
+    </div>
+    <div class="score-side">
+      <div class="score-name red" id="name-a">對手 ◀</div>
+      <div class="score-val red" id="a-score">0</div>
+    </div>
+  </div>
+  <div class="status-bar" id="status-bar">等待遊戲開始…</div>
+  <div class="sudoku" id="sudoku-grid"></div>
+  <div class="numpad" id="numpad"></div>
+
+  <!-- Skill Panel -->
+  <div class="skill-panel">
+    <div class="skill-header">
+      <span class="skill-title">🃏 技能手牌</span>
+      <span class="skill-draw-timer">下次抽卡 <span id="skill-timer">20</span>s</span>
+    </div>
+    <div class="skill-hand" id="skill-hand"></div>
+    <div class="skill-effect-bar" id="effect-bar"></div>
+  </div>
+</div>
+
+<!-- ══════════════ BATTLE ══════════════ -->
+<div id="screen-battle" class="screen">
+  <div class="battle-title">⚔ 戰略結算</div>
+  <div class="battle-sub">數獨完成，進入士兵對戰</div>
+  <div class="score-summary">
+    <div class="score-card blue-card">
+      <div class="sc-name">玩家得分</div>
+      <div class="sc-val" id="final-p-score">0</div>
+    </div>
+    <div class="score-card red-card">
+      <div class="sc-name">對手得分</div>
+      <div class="sc-val" id="final-a-score">0</div>
+    </div>
+  </div>
+  <div style="font-size:11px;color:var(--muted);letter-spacing:2px;margin-bottom:10px;">區域 1–9 士兵戰力</div>
+  <div class="regions-grid" id="regions-grid"></div>
+  <div class="combat-log" id="combat-log"></div>
+  <div class="btn-row">
+    <button class="battle-btn primary" id="next-btn" onclick="nextRound()">下一回合 ▶</button>
+    <button class="battle-btn" onclick="autoFinish()">自動結束</button>
+  </div>
+</div>
+
+<!-- ══════════════ RESULT ══════════════ -->
+<div id="screen-result" class="screen">
+  <div class="result-title" id="result-title">勝利</div>
+  <div class="result-sub" id="result-sub"></div>
+  <div class="score-summary" style="max-width:320px">
+    <div class="score-card blue-card"><div class="sc-name">玩家</div><div class="sc-val" id="res-p">0</div></div>
+    <div class="score-card red-card"><div class="sc-name">對手</div><div class="sc-val" id="res-a">0</div></div>
+  </div>
+  <div class="btn-row" style="margin-top:28px">
+    <button class="battle-btn primary" onclick="goTitle()">再玩一次</button>
+  </div>
+</div>
+
+<!-- ══════════════ TOAST ══════════════ -->
+<div class="toast" id="toast"></div>
+
+<!-- ══════════════ FIREBASE + GAME LOGIC ══════════════ -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
+import { getDatabase, ref, set, get, update, onValue, remove, runTransaction, onDisconnect }
+  from "https://www.gstatic.com/firebasejs/12.12.1/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCVVkOOTmCa0cmW13iWn9F6ZlZRSkzrGm4",
+  authDomain: "sudobatt.firebaseapp.com",
+  databaseURL: "https://sudobatt-default-rtdb.firebaseio.com",
+  projectId: "sudobatt",
+  storageBucket: "sudobatt.firebasestorage.app",
+  messagingSenderId: "297590919717",
+  appId: "1:297590919717:web:ced126293a54923ae665cc"
+};
+const app = initializeApp(firebaseConfig);
+const db  = getDatabase(app);
+
+// ══════════════════════════════════════
+// SKILL DEFINITIONS
+// ══════════════════════════════════════
+const SKILLS = {
+  1:{ id:1, icon:'🎯', name:'佔有',     desc:'下一個綠格轉為己方顏色' },
+  2:{ id:2, icon:'💣', name:'爆破',     desc:'下一個綠格標上炸彈' },
+  3:{ id:3, icon:'🗺️', name:'重製地圖', desc:'炸彈九宮格爆炸，全盤刷新' },
+  4:{ id:4, icon:'🚫', name:'干擾',     desc:'對手下一張技能卡無效' },
+  5:{ id:5, icon:'⚡', name:'陷阱',     desc:'對手下一次填格強制錯誤' },
+  6:{ id:6, icon:'🔁', name:'反彈',     desc:'反彈對手技能1或5' }
+};
+const SKILL_IDS_FULL = [1,1,1,2,2,3,4,4,5,5,6]; // 調整權重：skill3/6 降頻
+
+// ══════════════════════════════════════
+// DIFFICULTY DEFINITIONS
+// ══════════════════════════════════════
+// skillUseChance: AI 每次評估後真的放技能的機率 (0~1)
+const LEVELS = {
+  1:{ id:1, name:'初級', label:'35格 · AI慢',    removeCount:35, aiSpeed:10000, skillPool:[1,1,1,2,2,2],          skillUseChance:0.4 },
+  2:{ id:2, name:'中級', label:'45格 · AI普通',  removeCount:45, aiSpeed:10000, skillPool:[1,1,2,2,3,4,4,5,5],    skillUseChance:0.7 },
+  3:{ id:3, name:'高級', label:'55格 · AI普通',  removeCount:55, aiSpeed:10000, skillPool:SKILL_IDS_FULL,          skillUseChance:1.0 },
+  4:{ id:4, name:'極難', label:'55格 · AI快',    removeCount:55, aiSpeed:8000,  skillPool:SKILL_IDS_FULL,          skillUseChance:1.0 },
+  5:{ id:5, name:'地獄', label:'55格 · AI極快',  removeCount:55, aiSpeed:6000,  skillPool:SKILL_IDS_FULL,          skillUseChance:1.0 }
+};
+// 連線模式只開放三個難度
+const ONLINE_LEVELS = [1,2,3];
+
+// ══════════════════════════════════════
+// STATE
+// ══════════════════════════════════════
+let roomId=null, myRole=null;
+let isSoloMode=false;
+let currentLevel=LEVELS[2]; // 預設中級
+let pendingMode=null;        // 'solo'|'create'|'join'
+
+let puzzle=[], solution=[], owner=[];
+let playerScore=0, aiScore=0;
+let gameSeconds=300;
+let gameTimer=null, thirdPartyTimer=null, skillDrawTimer=null, skillCountdown=20;
+let skillCountdownInterval=null;
+let selectedCell=null;
+let myHand=[], enemyHand=[];
+let myQueue=null, enemyQueue=null;
+let myEffects  ={ blocked:false, trap:false, reflect:false };
+let enemyEffects={ blocked:false, trap:false, reflect:false };
+let bombs={};
+let bombTimers={};
+let gameActive=false;
+let roomRef=null, unsubscribers=[];
+let battleDone=false;
+let soldiers=[];
+let roundNum=0;
+let aiMoveTimer=null;
+
+const REGION_NAMES=['①','②','③','④','⑤','⑥','⑦','⑧','⑨'];
+const REGION_LABELS=['左上','中上','右上','左中','中央','右中','左下','中下','右下'];
+
+// ══════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════
+function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); document.getElementById('screen-'+id).classList.add('active'); }
+function setStatus(msg){ document.getElementById('status-bar').textContent=msg; }
+function setTitleStatus(msg,cls=''){
+  const el=document.getElementById('title-status');
+  el.textContent=msg; el.className='status-msg '+(cls||'');
+}
+function showToast(msg,type='gold',ms=2200){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className=`toast ${type}-toast show`;
+  setTimeout(()=>t.classList.remove('show'),ms);
+}
+function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+function randId(len=6){ const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({length:len},()=>c[Math.floor(Math.random()*c.length)]).join(''); }
+function myColor(){ return myRole==='p'?'blue':'red'; }
+function enemyRole(){ return myRole==='p'?'a':'p'; }
+function val(i){ return Math.sqrt(solution[i]); }
+
+// ══════════════════════════════════════
+// DIFFICULTY SCREEN
+// ══════════════════════════════════════
+window.openDifficulty=function(mode){
+  pendingMode=mode;
+  const isSolo=(mode==='solo');
+  document.getElementById('diff-screen-title').textContent=
+    isSolo?'選擇難度':'選擇難度（連線）';
+  document.getElementById('diff-screen-sub').textContent=
+    isSolo?'影響空格數與 AI 速度':'影響空格數（雙方相同）';
+
+  const grid=document.getElementById('diff-grid');
+  grid.innerHTML='';
+  const levels=isSolo?[1,2,3,4,5]:ONLINE_LEVELS;
+  const cls=['d1','d2','d3','d4','d5'];
+  levels.forEach(lid=>{
+    const lv=LEVELS[lid];
+    const btn=document.createElement('button');
+    btn.className=`diff-btn ${cls[lid-1]}`;
+    btn.innerHTML=`<span>${lv.name}</span><span class="diff-tag">${lv.label}</span>`;
+    btn.addEventListener('click',()=>confirmDifficulty(lid));
+    grid.appendChild(btn);
+  });
+  show('difficulty');
+};
+
+function confirmDifficulty(lid){
+  currentLevel=LEVELS[lid];
+  if(pendingMode==='solo')     startSolo();
+  else if(pendingMode==='create') createRoom();
+  else if(pendingMode==='join')   joinRoom();
+}
+
+// ══════════════════════════════════════
+// SUDOKU GENERATION  (removeCount 參數化)
+// ══════════════════════════════════════
+function generateSudoku(removeCount=45){
+  const board=Array(81).fill(0);
+  fillBoard(board);
+  solution=[...board];
+  puzzle=[...board];
+  let removed=0,tries=0;
+  while(removed<removeCount&&tries<600){const i=Math.floor(Math.random()*81);if(puzzle[i]!==0){puzzle[i]=0;removed++;}tries++;}
+}
+function fillBoard(b){
+  const e=b.indexOf(0);if(e===-1)return true;
+  for(const n of shuffle([1,2,3,4,5,6,7,8,9])){
+    if(isValid(b,e,n)){b[e]=n;if(fillBoard(b))return true;b[e]=0;}
+  }return false;
+}
+function isValid(b,idx,n){
+  const r=Math.floor(idx/9),c=idx%9;
+  for(let i=0;i<9;i++){if(b[r*9+i]===n||b[i*9+c]===n)return false;}
+  const br=Math.floor(r/3)*3,bc=Math.floor(c/3)*3;
+  for(let dr=0;dr<3;dr++)for(let dc=0;dc<3;dc++)if(b[(br+dr)*9+(bc+dc)]===n)return false;
+  return true;
+}
+
+// ══════════════════════════════════════
+// ROOM MANAGEMENT
+// ══════════════════════════════════════
+window.goTitle=function(){ clearGame(); show('title'); setTitleStatus(''); };
+
+window.createRoom=async function(){
+  setTitleStatus('建立房間中…');
+  generateSudoku(currentLevel.removeCount);
+  roomId=randId(6);
+  myRole='p';
+  const data={
+    puzzle:[...puzzle], solution:[...solution],
+    owner:Array(81).fill(0), bombs:{}, gameState:'waiting',
+    scores:{p:0,a:0}, skills:{p:[],a:[]},
+    effects:{p:{blocked:false,trap:false,reflect:false},a:{blocked:false,trap:false,reflect:false}},
+    skillQueue:{p:null,a:null}
+  };
+  await set(ref(db,`rooms/${roomId}`),data);
+  // 房主離線時自動清除房間，防止 zombie room
+  onDisconnect(ref(db,`rooms/${roomId}`)).remove();
+  document.getElementById('display-room-code').textContent=roomId;
+  show('wait');
+  listenForOpponent();
+};
+
+function listenForOpponent(){
+  const r=ref(db,`rooms/${roomId}/gameState`);
+  const unsub=onValue(r,snap=>{ if(snap.val()==='playing') startLocalGame(); });
+  unsubscribers.push(unsub);
+}
+
+window.joinRoom=async function(){
+  const code=document.getElementById('join-code').value.trim().toUpperCase();
+  if(code.length!==6){setTitleStatus('請輸入6碼房間號碼','err');return;}
+  setTitleStatus('連線中…');
+  roomId=code; myRole='a';
+  const snap=await get(ref(db,`rooms/${roomId}`));
+  if(!snap.exists()){setTitleStatus('找不到房間，請確認號碼','err');return;}
+  const data=snap.val();
+  if(data.gameState!=='waiting'){setTitleStatus('此房間已開始或已結束','err');return;}
+  puzzle=[...data.puzzle]; solution=[...data.solution];
+  await update(ref(db,`rooms/${roomId}`),{gameState:'playing'});
+  startLocalGame();
+};
+
+// ══════════════════════════════════════
+// GAME START — 連線模式
+// ══════════════════════════════════════
+function startLocalGame(){
+  clearGame();
+  owner=Array(81).fill(0);
+  myHand=[]; enemyHand=[];
+  myQueue=null; enemyQueue=null;
+  myEffects={blocked:false,trap:false,reflect:false};
+  enemyEffects={blocked:false,trap:false,reflect:false};
+  bombs={}; bombTimers={};
+  playerScore=0; aiScore=0;
+  gameActive=true;
+  show('game');
+  document.getElementById('name-p').textContent='▶ 玩家';
+  document.getElementById('name-a').textContent='對手 ◀';
+  renderGrid(); renderNumpad();
+  updateScoreDisplay();
+  startTimer();
+  startThirdParty();
+  startSkillDraw();
+  listenFirebase();
+  setStatus('遊戲開始！填入數字搶佔格子');
+}
+
+// ══════════════════════════════════════
+// GAME START — 單人模式
+// ══════════════════════════════════════
+window.startSolo=function(){
+  clearGame();
+  isSoloMode=true;
+  myRole='p';
+  generateSudoku(currentLevel.removeCount);
+
+  owner=Array(81).fill(0);
+  myHand=[]; enemyHand=[];
+  myQueue=null; enemyQueue=null;
+  myEffects={blocked:false,trap:false,reflect:false};
+  enemyEffects={blocked:false,trap:false,reflect:false};
+  bombs={}; bombTimers={};
+  playerScore=0; aiScore=0;
+  gameActive=true;
+
+  show('game');
+  document.getElementById('name-p').textContent='▶ 玩家';
+  document.getElementById('name-a').textContent=`AI [${currentLevel.name}] ◀`;
+  renderGrid(); renderNumpad();
+  updateScoreDisplay();
+  startTimer();
+  startThirdPartyLocal();
+  startSkillDraw();
+  startAIMoves();
+  setStatus(`單人 ${currentLevel.name} 開始！對抗 AI`);
+};
+
+function clearGame(){
+  gameActive=false;
+  isSoloMode=false;
+  clearInterval(gameTimer); clearInterval(thirdPartyTimer);
+  clearInterval(skillDrawTimer); clearInterval(skillCountdownInterval);
+  clearTimeout(aiMoveTimer); aiMoveTimer=null;
+  gameTimer=thirdPartyTimer=skillDrawTimer=skillCountdownInterval=null;
+  Object.values(bombTimers).forEach(clearTimeout); bombTimers={};
+  unsubscribers.forEach(u=>u()); unsubscribers=[];
+}
+
+// ══════════════════════════════════════
+// FIREBASE LISTENERS
+// ══════════════════════════════════════
+function listenFirebase(){
+  roomRef=ref(db,`rooms/${roomId}`);
+  const u=onValue(roomRef,snap=>{
+    if(!snap.exists()||!gameActive)return;
+    const d=snap.val();
+    if(d.owner){
+      const prev=[...owner];
+      d.owner.forEach((v,i)=>{
+        if(v!==prev[i]){ owner[i]=v; updateCellEl(i); if(v===3) onNewThirdCell(i); }
+      });
+    }
+    if(d.bombs){
+      const newBombs=d.bombs||{};
+      Object.keys(newBombs).forEach(idx=>{
+        const i=+idx;
+        if(!bombs[i]){ bombs[i]=newBombs[i]; setCellBomb(i,true); scheduleBombExpiry(i,newBombs[i]-Date.now()); }
+      });
+      Object.keys(bombs).forEach(idx=>{ if(!newBombs[idx]) clearBombUI(+idx); });
+    } else { Object.keys(bombs).forEach(idx=>clearBombUI(+idx)); }
+    if(d.scores){
+      playerScore=myRole==='p'?d.scores.p:d.scores.a;
+      aiScore    =myRole==='p'?d.scores.a:d.scores.p;
+      updateScoreDisplay();
+    }
+    if(d.skills){ enemyHand=d.skills[enemyRole()]||[]; }
+    if(d.effects){
+      const myEff=d.effects[myRole]||{};
+      myEffects={blocked:myEff.blocked||false,trap:myEff.trap||false,reflect:myEff.reflect||false};
+      updateEffectBar();
+      const enEff=d.effects[enemyRole()]||{};
+      enemyEffects={blocked:enEff.blocked||false,trap:enEff.trap||false,reflect:enEff.reflect||false};
+    }
+    if(d.skillQueue){ myQueue=d.skillQueue[myRole]||null; renderSkillHand(); }
+    if(d.gameState==='ended'&&gameActive){
+      gameActive=false;
+      clearInterval(gameTimer); clearInterval(thirdPartyTimer);
+      clearInterval(skillDrawTimer); clearInterval(skillCountdownInterval);
+      buildBattle();
+    }
+  });
+  unsubscribers.push(u);
+}
+
+// ══════════════════════════════════════
+// RENDER GRID
+// ══════════════════════════════════════
+function renderGrid(){
+  const grid=document.getElementById('sudoku-grid'); grid.innerHTML='';
+  for(let i=0;i<81;i++){
+    const r=Math.floor(i/9),c=i%9;
+    const el=document.createElement('div');
+    el.className='cell'; el.dataset.idx=i; el.dataset.row=r; el.dataset.col=c;
+    if(puzzle[i]!==0){el.classList.add('given');el.textContent=puzzle[i];}
+    else el.addEventListener('click',()=>selectCell(i));
+    grid.appendChild(el);
+  }
+}
+function renderNumpad(){
+  const pad=document.getElementById('numpad'); pad.innerHTML='';
+  for(let n=1;n<=9;n++){
+    const b=document.createElement('button');b.className='num-btn';b.textContent=n;
+    b.addEventListener('click',()=>playerInput(n));pad.appendChild(b);
+  }
+}
+function getCellEl(i){ return document.querySelector(`.cell[data-idx="${i}"]`); }
+function updateCellEl(i){
+  const el=getCellEl(i); if(!el)return;
+  el.classList.remove('player-p','player-a','third','given');
+  if(puzzle[i]!==0){el.classList.add('given');el.textContent=puzzle[i];}
+  else if(owner[i]===1){el.classList.add('player-p');el.textContent=solution[i];}
+  else if(owner[i]===2){el.classList.add('player-a');el.textContent=solution[i];}
+  else if(owner[i]===3){el.classList.add('third');el.textContent=solution[i];}
+  else el.textContent='';
+}
+function selectCell(idx){
+  if(puzzle[idx]!==0||owner[idx]!==0)return;
+  selectedCell=idx;
+  const r=Math.floor(idx/9),c=idx%9;
+  document.querySelectorAll('.cell').forEach(el=>{
+    el.classList.remove('selected','highlight');
+    const ci=+el.dataset.idx,cr=Math.floor(ci/9),cc=ci%9;
+    const sameBox=Math.floor(cr/3)===Math.floor(r/3)&&Math.floor(cc/3)===Math.floor(c/3);
+    if(ci===idx)el.classList.add('selected');
+    else if(cr===r||cc===c||sameBox)el.classList.add('highlight');
+  });
+}
+function updateScoreDisplay(){
+  document.getElementById('p-score').textContent=Math.round(playerScore);
+  document.getElementById('a-score').textContent=Math.round(aiScore);
+}
+
+// ══════════════════════════════════════
+// PLAYER INPUT
+// ══════════════════════════════════════
+async function playerInput(n){
+  if(!gameActive){setStatus('遊戲尚未開始');return;}
+  if(selectedCell===null){setStatus('請先點選空格');return;}
+  const idx=selectedCell;
+  if(puzzle[idx]!==0||owner[idx]!==0){setStatus('此格無法填寫');return;}
+
+  if(myEffects.trap){
+    myEffects.trap=false;
+    if(!isSoloMode) await update(ref(db,`rooms/${roomId}/effects/${myRole}`),{trap:false});
+    const el=getCellEl(idx);
+    el.classList.remove('error-flash');void el.offsetWidth;el.classList.add('error-flash');
+    setStatus('⚡ 陷阱！填格失效');
+    showToast('⚡ 陷阱觸發！填格失效','red');
+    return;
+  }
+  if(n!==solution[idx]){
+    const el=getCellEl(idx);
+    el.classList.remove('error-flash');void el.offsetWidth;el.classList.add('error-flash');
+    setStatus('❌ 錯誤！');
+    return;
+  }
+  const ownerVal=myRole==='p'?1:2;
+  owner[idx]=ownerVal;
+  updateCellEl(idx);
+  if(isSoloMode){
+    playerScore+=val(idx); updateScoreDisplay();
+    setStatus(`✅ 填入 ${n}`); soloCheckComplete();
+  } else {
+    await syncOwner(idx,ownerVal);
+    setStatus(`✅ 填入 ${n}`); checkComplete();
+  }
+}
+
+async function syncOwner(idx,v){
+  // runTransaction 防止雙方同時寫同一格導致覆蓋
+  const cellRef=ref(db,`rooms/${roomId}/owner/${idx}`);
+  try {
+    const result=await runTransaction(cellRef,current=>{
+      if(current!==null&&current!==0) return; // 已被佔，中止
+      return v;
+    });
+    if(result.committed){
+      await syncScores();
+    } else {
+      // 格子已被對手搶先，還原本地狀態
+      owner[idx]=0;
+      updateCellEl(idx);
+      setStatus('⚡ 搶格失敗，已被對手佔走');
+    }
+  } catch(e){
+    console.error('syncOwner failed:',e);
+    setStatus('❌ 連線不穩定，請重試');
+  }
+}
+async function syncScores(){
+  const scores=calcScores();
+  await update(ref(db,`rooms/${roomId}/scores`),scores);
+}
+function calcScores(){
+  let p=0,a=0;
+  for(let i=0;i<81;i++){
+    if(owner[i]===1)p+=val(i);
+    else if(owner[i]===2)a+=val(i);
+    else if(owner[i]===3){p+=val(i)*0.5;a+=val(i)*0.5;}
+  }
+  return {p:Math.round(p*10)/10, a:Math.round(a*10)/10};
+}
+
+// ══════════════════════════════════════
+// TIMER
+// ══════════════════════════════════════
+function startTimer(){
+  gameSeconds=300; updateTimerDisplay();
+  gameTimer=setInterval(async()=>{
+    gameSeconds--;updateTimerDisplay();
+    if(gameSeconds<=0){
+      clearInterval(gameTimer);
+      if(isSoloMode){
+        gameActive=false;
+        clearInterval(thirdPartyTimer);clearInterval(skillDrawTimer);
+        clearInterval(skillCountdownInterval);clearTimeout(aiMoveTimer);
+        buildBattle();
+      } else if(myRole==='p'){
+        await update(ref(db,`rooms/${roomId}`),{gameState:'ended'});
+      }
+    }
+  },1000);
+}
+function updateTimerDisplay(){
+  const m=Math.floor(gameSeconds/60).toString().padStart(2,'0');
+  const s=(gameSeconds%60).toString().padStart(2,'0');
+  document.getElementById('timer').textContent=`${m}:${s}`;
+}
+
+// ══════════════════════════════════════
+// THIRD PARTY — 連線模式 (host驅動)
+// ══════════════════════════════════════
+function startThirdParty(){
+  if(myRole!=='p')return;
+  thirdPartyTimer=setInterval(placeThirdPartyCell,10000);
+}
+async function placeThirdPartyCell(){
+  const empty=[];
+  for(let i=0;i<81;i++) if(puzzle[i]===0&&owner[i]===0) empty.push(i);
+  if(!empty.length){clearInterval(thirdPartyTimer);return;}
+  const idx=empty[Math.floor(Math.random()*empty.length)];
+  await applyQueuedSkillsOnGreen(idx);
+}
+async function applyQueuedSkillsOnGreen(idx){
+  const snap=await get(ref(db,`rooms/${roomId}/skillQueue`));
+  const q=snap.val()||{p:null,a:null};
+  let pQ=q.p,aQ=q.a,finalOwner=3;
+  if(pQ===1){finalOwner=1;pQ=null;}
+  else if(pQ===2){
+    const expiry=Date.now()+30000;
+    owner[idx]=3;
+    await update(ref(db,`rooms/${roomId}`),{[`owner/${idx}`]:3,[`bombs/${idx}`]:expiry,[`skillQueue/p`]:null});
+    onNewThirdCell(idx);return;
+  }
+  if(aQ===1){finalOwner=2;aQ=null;}
+  else if(aQ===2){
+    const expiry=Date.now()+30000;
+    owner[idx]=3;
+    await update(ref(db,`rooms/${roomId}`),{[`owner/${idx}`]:3,[`bombs/${idx}`]:expiry,[`skillQueue/a`]:null});
+    onNewThirdCell(idx);return;
+  }
+  owner[idx]=finalOwner;
+  await update(ref(db,`rooms/${roomId}`),{[`owner/${idx}`]:finalOwner,[`skillQueue/p`]:pQ||null,[`skillQueue/a`]:aQ||null});
+  await syncScores();
+}
+
+// ══════════════════════════════════════
+// THIRD PARTY — 單人模式 (本地)
+// ══════════════════════════════════════
+function startThirdPartyLocal(){
+  thirdPartyTimer=setInterval(()=>{
+    if(!gameActive)return;
+    const empty=[];
+    for(let i=0;i<81;i++) if(puzzle[i]===0&&owner[i]===0) empty.push(i);
+    if(!empty.length){clearInterval(thirdPartyTimer);return;}
+    const idx=empty[Math.floor(Math.random()*empty.length)];
+    // 玩家排隊技能
+    if(myQueue===1){
+      owner[idx]=1; playerScore+=val(idx);
+      myQueue=null; updateCellEl(idx); updateScoreDisplay();
+      onNewThirdCell(idx); renderSkillHand();
+    } else if(myQueue===2){
+      owner[idx]=3; bombs[idx]=Date.now()+30000;
+      updateCellEl(idx); setCellBomb(idx,true); scheduleBombExpiry(idx,30000);
+      myQueue=null; renderSkillHand();
+    }
+    // AI 排隊技能
+    else if(enemyQueue===1){
+      owner[idx]=2; aiScore+=val(idx);
+      enemyQueue=null; updateCellEl(idx); updateScoreDisplay();
+      onNewThirdCell(idx);
+    } else if(enemyQueue===2){
+      owner[idx]=3; bombs[idx]=Date.now()+30000;
+      updateCellEl(idx); setCellBomb(idx,true); scheduleBombExpiry(idx,30000);
+      enemyQueue=null;
+    } else {
+      owner[idx]=3;
+      playerScore+=val(idx)*0.5; aiScore+=val(idx)*0.5;
+      updateCellEl(idx); updateScoreDisplay(); onNewThirdCell(idx);
+    }
+    soloCheckComplete();
+  },10000);
+}
+
+function onNewThirdCell(idx){
+  const el=getCellEl(idx); if(!el)return;
+  el.classList.add('third-anim'); setTimeout(()=>el.classList.remove('third-anim'),600);
+}
+
+// ══════════════════════════════════════
+// SKILL DRAW  (抽卡，根據模式選池)
+// ══════════════════════════════════════
+function startSkillDraw(){
+  skillCountdown=20;
+  document.getElementById('skill-timer').textContent=skillCountdown;
+  skillCountdownInterval=setInterval(()=>{
+    skillCountdown--;
+    document.getElementById('skill-timer').textContent=Math.max(0,skillCountdown);
+  },1000);
+  skillDrawTimer=setInterval(()=>{
+    drawSkill();
+    if(isSoloMode) drawAISkill();
+  },20000);
+}
+
+async function drawSkill(){
+  skillCountdown=20;
+  document.getElementById('skill-timer').textContent=skillCountdown;
+  // 單人模式：根據難度的 skillPool（不含干擾/陷阱等高壓技能在低難度）
+  const pool=isSoloMode?currentLevel.skillPool:SKILL_IDS_FULL;
+  const skillId=pool[Math.floor(Math.random()*pool.length)];
+  myHand.push({id:skillId,...SKILLS[skillId]});
+  if(!isSoloMode) await update(ref(db,`rooms/${roomId}/skills/${myRole}`),myHand);
+  renderSkillHand();
+  showToast(`🃏 抽到技能：${SKILLS[skillId].icon} ${SKILLS[skillId].name}`,'gold');
+}
+
+// ══════════════════════════════════════
+// AI 技能系統 (單人模式)
+// ══════════════════════════════════════
+function drawAISkill(){
+  const pool=currentLevel.skillPool;
+  const skillId=pool[Math.floor(Math.random()*pool.length)];
+  enemyHand.push({id:skillId,...SKILLS[skillId]});
+  // 延遲 1.5~4.5 秒後評估（模擬思考）
+  setTimeout(tryUseAISkill, 1500+Math.random()*3000);
+}
+
+function canAIUseSkill(sk){
+  switch(sk.id){
+    case 1: return true;            // 佔有：直接排隊，隨時可用
+    case 2: return true;            // 爆破：直接排隊，隨時可用
+    case 3: return Object.keys(bombs).length>=2; // 重製：需>=2顆炸彈才值得
+    case 4: return true;            // 干擾：立刻掛 debuff
+    case 5: return true;            // 陷阱：立刻掛 debuff
+    case 6: return myHand.length>=2;// 反彈：玩家手牌多才有機會反
+  }
+  return false;
+}
+
+function tryUseAISkill(){
+  if(!gameActive||!isSoloMode||!enemyHand.length)return;
+  for(let i=0;i<enemyHand.length;i++){
+    const sk=enemyHand[i];
+    if(!canAIUseSkill(sk))continue;
+    // 依難度決定是否真的放（機率門檻）
+    if(Math.random()>currentLevel.skillUseChance)continue;
+    useAISkill(sk);
+    enemyHand.splice(i,1);
+    return;
+  }
+}
+
+function useAISkill(sk){
+  switch(sk.id){
+    case 1: enemyQueue=1; showToast(`AI 使用 🎯 佔有`,'red'); break;
+    case 2: enemyQueue=2; showToast(`AI 使用 💣 爆破`,'red'); break;
+    case 3: execSkill3().then(()=>showToast(`AI 使用 🗺️ 重製地圖`,'red',3000)); break;
+    case 4:
+      myEffects.blocked=true; updateEffectBar();
+      showToast(`AI 使用 🚫 干擾！你的下張技能被封鎖`,'red'); break;
+    case 5:
+      myEffects.trap=true; updateEffectBar();
+      showToast(`AI 使用 ⚡ 陷阱！下次填格失效`,'red'); break;
+    case 6:
+      enemyEffects.reflect=true;
+      showToast(`AI 使用 🔁 反彈 就緒`,'red'); break;
+  }
+}
+
+// ══════════════════════════════════════
+// AI 移動 (填格) — 單人模式
+// ══════════════════════════════════════
+function startAIMoves(){
+  function tick(){
+    if(!gameActive||!isSoloMode)return;
+    const empty=[];
+    for(let i=0;i<81;i++) if(puzzle[i]===0&&owner[i]===0) empty.push(i);
+    if(!empty.length){soloCheckComplete();return;}
+    const idx=empty[Math.floor(Math.random()*empty.length)];
+    owner[idx]=2;
+    aiScore+=val(idx);
+    updateCellEl(idx);
+    updateScoreDisplay();
+    soloCheckComplete();
+    // 速度 = currentLevel.aiSpeed ±10% 隨機波動
+    const jitter=currentLevel.aiSpeed*(0.9+Math.random()*0.2);
+    aiMoveTimer=setTimeout(tick, jitter);
+  }
+  aiMoveTimer=setTimeout(tick, currentLevel.aiSpeed*(0.9+Math.random()*0.2));
+}
+
+function soloCheckComplete(){
+  const empty=owner.filter((o,i)=>puzzle[i]===0&&o===0).length;
+  if(empty===0){
+    gameActive=false;
+    clearInterval(gameTimer); clearInterval(thirdPartyTimer);
+    clearInterval(skillDrawTimer); clearInterval(skillCountdownInterval);
+    clearTimeout(aiMoveTimer);
+    buildBattle();
+  }
+}
+
+// ══════════════════════════════════════
+// SKILL HAND RENDER
+// ══════════════════════════════════════
+function renderSkillHand(){
+  const hand=document.getElementById('skill-hand');
+  hand.innerHTML='';
+  myHand.forEach((sk,i)=>{
+    const card=document.createElement('div');
+    card.className='skill-card my-card'+(myQueue===sk.id?' queued':'');
+    card.innerHTML=`
+      <div class="sk-icon">${sk.icon}</div>
+      <div class="sk-name">${sk.name}</div>
+      <div class="sk-desc">${sk.desc}</div>
+      ${myQueue===sk.id?`<span class="sk-badge queued-badge">排隊中</span>`:''}
+    `;
+    card.addEventListener('click',()=>useSkill(i,sk));
+    hand.appendChild(card);
+  });
+}
+function updateEffectBar(){
+  const bar=document.getElementById('effect-bar');
+  bar.innerHTML='';
+  if(myEffects.blocked){const c=document.createElement('span');c.className='effect-chip blocked';c.textContent='🚫 技能封鎖中';bar.appendChild(c);}
+  if(myEffects.trap){const c=document.createElement('span');c.className='effect-chip trapped';c.textContent='⚡ 陷阱中';bar.appendChild(c);}
+  if(myEffects.reflect){const c=document.createElement('span');c.className='effect-chip reflect';c.textContent='🔁 反彈就緒';bar.appendChild(c);}
+}
+
+// ══════════════════════════════════════
+// SKILL USE (玩家)
+// ══════════════════════════════════════
+async function useSkill(handIdx,sk){
+  if(!gameActive)return;
+  if(myEffects.blocked){
+    myEffects.blocked=false;
+    if(!isSoloMode) await update(ref(db,`rooms/${roomId}/effects/${myRole}`),{blocked:false});
+    showToast('🚫 技能被封鎖，卡牌消耗','red');
+    myHand.splice(handIdx,1);
+    if(!isSoloMode) await update(ref(db,`rooms/${roomId}/skills/${myRole}`),myHand);
+    renderSkillHand(); return;
+  }
+  const en=enemyRole();
+  switch(sk.id){
+    case 1:{
+      if(!isSoloMode&&enemyEffects.reflect){
+        await clearReflect(en);
+        await update(ref(db,`rooms/${roomId}/skillQueue/${en}`),1);
+        showToast('🔁 反彈！對手佔有了綠格','red');
+      } else {
+        myQueue=1;
+        if(!isSoloMode) await update(ref(db,`rooms/${roomId}/skillQueue/${myRole}`),1);
+        showToast('🎯 佔有排隊中，等待下個綠格','blue');
+      }
+      break;
+    }
+    case 2:{
+      if(!isSoloMode&&enemyEffects.reflect){
+        await clearReflect(en);
+        await update(ref(db,`rooms/${roomId}/skillQueue/${en}`),2);
+        showToast('🔁 反彈！對手設置了炸彈','red');
+      } else {
+        myQueue=2;
+        if(!isSoloMode) await update(ref(db,`rooms/${roomId}/skillQueue/${myRole}`),2);
+        showToast('💣 爆破排隊中，等待下個綠格','gold');
+      }
+      break;
+    }
+    case 3:{
+      await execSkill3();
+      showToast('🗺️ 重製地圖！炸彈引爆','gold',3000);
+      break;
+    }
+    case 4:{
+      if(isSoloMode){
+        enemyEffects.blocked=true;// 無實際效果，但顯示 toast
+        showToast('🚫 干擾！（單人模式：掛 AI 封鎖）','blue');
+      } else {
+        await update(ref(db,`rooms/${roomId}/effects/${en}`),{blocked:true});
+        showToast('🚫 干擾！對手下張技能封鎖','blue');
+      }
+      break;
+    }
+    case 5:{
+      if(!isSoloMode&&enemyEffects.reflect){
+        await clearReflect(en);
+        await update(ref(db,`rooms/${roomId}/effects/${myRole}`),{trap:true});
+        showToast('🔁 反彈！陷阱反到自己','red');
+      } else {
+        if(!isSoloMode) await update(ref(db,`rooms/${roomId}/effects/${en}`),{trap:true});
+        showToast('⚡ 陷阱設置！'+(!isSoloMode?'對手下次填格失效':'AI 下次填格失效（單人）'),'blue');
+      }
+      break;
+    }
+    case 6:{
+      myEffects.reflect=true;
+      if(!isSoloMode) await update(ref(db,`rooms/${roomId}/effects/${myRole}`),{reflect:true});
+      updateEffectBar();
+      showToast('🔁 反彈就緒，等待對手攻擊','green');
+      break;
+    }
+  }
+  myHand.splice(handIdx,1);
+  if(!isSoloMode) await update(ref(db,`rooms/${roomId}/skills/${myRole}`),myHand);
+  renderSkillHand(); updateEffectBar();
+}
+
+async function clearReflect(role){
+  enemyEffects.reflect=false;
+  await update(ref(db,`rooms/${roomId}/effects/${role}`),{reflect:false});
+}
+
+// ══════════════════════════════════════
+// SKILL 3: REMAP (共用，solo 跳過 Firebase)
+// ══════════════════════════════════════
+async function execSkill3(){
+  const blueCounts=Array(10).fill(0);
+  const redCounts=Array(10).fill(0);
+  const greenCounts=Array(10).fill(0);
+  const bombedBoxes=new Set();
+  Object.keys(bombs).forEach(idx=>{
+    const i=+idx,r=Math.floor(i/9),c=i%9;
+    bombedBoxes.add(Math.floor(r/3)*3+Math.floor(c/3));
+  });
+  for(let i=0;i<81;i++){
+    if(puzzle[i]!==0)continue;
+    const boxId=Math.floor(Math.floor(i/9)/3)*3+Math.floor((i%9)/3);
+    if(bombedBoxes.has(boxId))continue;
+    const n=solution[i];
+    if(owner[i]===1)blueCounts[n]++;
+    else if(owner[i]===2)redCounts[n]++;
+    else if(owner[i]===3)greenCounts[n]++;
+  }
+  const newPuzzle=[...solution];
+  let removed=0,tries=0;
+  while(removed<currentLevel.removeCount&&tries<600){
+    const i=Math.floor(Math.random()*81);
+    if(newPuzzle[i]!==0){newPuzzle[i]=0;removed++;}tries++;
+  }
+  puzzle=[...newPuzzle];
+  const newOwner=Array(81).fill(0);
+  const emptyCells=[];
+  for(let i=0;i<81;i++) if(puzzle[i]===0) emptyCells.push(i);
+  shuffle(emptyCells);
+  // Fill blue
+  let ei=0;
+  for(let n=1;n<=9;n++){
+    let cnt=blueCounts[n];
+    while(cnt-->0&&ei<emptyCells.length){
+      const idx=emptyCells[ei++];
+      if(solution[idx]===n){newOwner[idx]=1;}
+      else{
+        const valids=emptyCells.filter(x=>solution[x]===n&&newOwner[x]===0);
+        if(valids.length){newOwner[valids[0]]=1;}
+      }
+    }
+  }
+  // Fill red
+  for(let n=1;n<=9;n++){
+    let cnt=redCounts[n];
+    while(cnt-->0){
+      const idx=emptyCells.find(x=>solution[x]===n&&newOwner[x]===0);
+      if(idx!==undefined)newOwner[idx]=2;
+    }
+  }
+  // Fill green
+  for(let n=1;n<=9;n++){
+    let cnt=greenCounts[n];
+    while(cnt-->0){
+      const idx=emptyCells.find(x=>solution[x]===n&&newOwner[x]===0);
+      if(idx!==undefined)newOwner[idx]=3;
+    }
+  }
+  owner=[...newOwner];
+  myQueue=null; enemyQueue=null;
+  Object.values(bombTimers).forEach(clearTimeout); bombTimers={}; bombs={};
+
+  if(isSoloMode){
+    const sc=calcScores();
+    playerScore=sc.p; aiScore=sc.a; updateScoreDisplay();
+  } else {
+    await update(ref(db,`rooms/${roomId}`),{
+      puzzle:[...puzzle], owner:[...newOwner], bombs:{},
+      [`skillQueue/${myRole}`]:null
+    });
+    await syncScores();
+  }
+  renderGrid();
+  for(let i=0;i<81;i++) if(puzzle[i]===0) updateCellEl(i);
+}
+
+// ══════════════════════════════════════
+// BOMB MANAGEMENT
+// ══════════════════════════════════════
+function setCellBomb(idx,on){
+  const el=getCellEl(idx); if(!el)return;
+  if(on)el.classList.add('bomb-cell'); else el.classList.remove('bomb-cell');
+}
+function scheduleBombExpiry(idx,ms){
+  if(ms<=0){clearBombUI(idx);return;}
+  if(bombTimers[idx])clearTimeout(bombTimers[idx]);
+  bombTimers[idx]=setTimeout(async()=>{
+    clearBombUI(idx);
+    if(!isSoloMode&&myRole==='p') await remove(ref(db,`rooms/${roomId}/bombs/${idx}`));
+  },ms);
+}
+function clearBombUI(idx){
+  setCellBomb(idx,false); delete bombs[idx];
+  if(bombTimers[idx]){clearTimeout(bombTimers[idx]);delete bombTimers[idx];}
+}
+
+// ══════════════════════════════════════
+// GAME COMPLETE
+// ══════════════════════════════════════
+async function checkComplete(){
+  const empty=owner.filter((o,i)=>puzzle[i]===0&&o===0).length;
+  if(empty===0){
+    gameActive=false;
+    if(myRole==='p') await update(ref(db,`rooms/${roomId}`),{gameState:'ended'});
+  }
+}
+
+// ══════════════════════════════════════
+// BATTLE SYSTEM
+// ══════════════════════════════════════
+function buildBattle(){
+  const sc=calcScores();
+  const pFinal=myRole==='p'?sc.p:sc.a;
+  const aFinal=myRole==='p'?sc.a:sc.p;
+  soldiers=[];
+  for(let br=0;br<3;br++) for(let bc=0;bc<3;bc++){
+    let p=0,a=0;
+    for(let dr=0;dr<3;dr++) for(let dc=0;dc<3;dc++){
+      const idx=(br*3+dr)*9+(bc*3+dc);
+      if(owner[idx]===1)p+=val(idx);
+      else if(owner[idx]===2)a+=val(idx);
+      else if(puzzle[idx]!==0){p+=val(idx);a+=val(idx);}
+      else if(owner[idx]===3){p+=val(idx)*0.5;a+=val(idx)*0.5;}
+    }
+    let side,power;
+    if(p>a){side='p';power=p-a;}
+    else if(a>p){side='a';power=a-p;}
+    else{side='draw';power=0;}
+    soldiers.push({p,a,side,power:Math.max(p,a,1),rawP:p,rawA:a,alive:side!=='draw',regionId:br*3+bc});
+  }
+  document.getElementById('final-p-score').textContent=Math.round(pFinal);
+  document.getElementById('final-a-score').textContent=Math.round(aFinal);
+  roundNum=0; battleDone=false;
+  document.getElementById('next-btn').style.display='inline-block';
+  document.getElementById('combat-log').innerHTML='';
+  renderRegions();
+  addRoundHeader('初始結算：各區域內部勝負');
+  soldiers.forEach(s=>{
+    const rn=REGION_NAMES[s.regionId],rl=REGION_LABELS[s.regionId];
+    if(s.side==='p')addLog(`區域${rn}【${rl}】：<span class='lb'>玩家勝</span>（${s.rawP.toFixed(1)} vs ${s.rawA.toFixed(1)}），戰力 ${s.power.toFixed(1)}`);
+    else if(s.side==='a')addLog(`區域${rn}【${rl}】：<span class='lr'>對手勝</span>（${s.rawA.toFixed(1)} vs ${s.rawP.toFixed(1)}），戰力 ${s.power.toFixed(1)}`);
+    else addLog(`區域${rn}【${rl}】：<span class='lm'>平局消除</span>`);
+  });
+  show('battle');
+}
+
+window.nextRound=function(){
+  if(battleDone)return;
+  roundNum++;
+  const alive=soldiers.filter(s=>s.alive);
+  if(alive.length<=1){declareWinner();return;}
+  addRoundHeader(`第 ${roundNum} 回合`);
+  const paired=new Set(),battles=[];
+  const order=shuffle([...alive.map(s=>s.regionId)]);
+  order.forEach(rid=>{
+    if(paired.has(rid))return;
+    const r=Math.floor(rid/3),c=rid%3;
+    const nearby=[];
+    [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr,dc])=>{
+      let nr=r+dr,nc=c+dc;
+      while(nr>=0&&nr<3&&nc>=0&&nc<3){
+        const nid=nr*3+nc;
+        if(soldiers[nid].alive&&!paired.has(nid)){nearby.push(nid);break;}
+        nr+=dr;nc+=dc;
+      }
+    });
+    if(!nearby.length)return;
+    const t=nearby[Math.floor(Math.random()*nearby.length)];
+    paired.add(rid);paired.add(t);battles.push([rid,t]);
+  });
+  let pass=0;
+  while(pass<10){
+    const rem=alive.filter(s=>!paired.has(s.regionId));
+    if(rem.length<=1)break;
+    shuffle(rem);
+    for(let i=0;i+1<rem.length;i+=2){
+      const aR=rem[i].regionId,bR=rem[i+1].regionId;
+      paired.add(aR);paired.add(bR);battles.push([aR,bR]);
+      addLog(`<span class='lm'>（跨區強制配對：${REGION_NAMES[aR]} ↔ ${REGION_NAMES[bR]}）</span>`);
+    }
+    pass++;
+  }
+  const unpaired=alive.filter(s=>!paired.has(s.regionId));
+  battles.forEach(([aRid,bRid])=>{
+    const A=soldiers[aRid],B=soldiers[bRid];
+    const Ac=A.side==='p'?'lb':'lr',Bc=B.side==='p'?'lb':'lr';
+    const An=`<span class='${Ac}'>${A.side==='p'?'藍':'紅'}${REGION_NAMES[aRid]}</span>`;
+    const Bn=`<span class='${Bc}'>${B.side==='p'?'藍':'紅'}${REGION_NAMES[bRid]}</span>`;
+    if(A.side===B.side){
+      const gain=Math.round(B.power*1.2);A.power+=gain;B.alive=false;B.side='dead';
+      addLog(`${An}吞噬友軍${Bn}，獲得 <span class='lg'>${gain}</span> 戰力，現為 ${A.power}`);
+    } else if(A.power>B.power){
+      const gain=B.power;A.power+=gain;B.alive=false;B.side='dead';
+      addLog(`${An}擊敗${Bn}，吞噬後戰力 <span class='lg'>${A.power}</span>`);
+    } else if(B.power>A.power){
+      const gain=A.power;B.power+=gain;A.alive=false;A.side='dead';
+      addLog(`${Bn}擊敗${An}，吞噬後戰力 <span class='lg'>${B.power}</span>`);
+    } else {
+      A.alive=false;A.side='dead';B.alive=false;B.side='dead';
+      addLog(`${An}與${Bn} <span class='lm'>平局，雙方消除</span>`);
+    }
+  });
+  unpaired.forEach(s=>{
+    const old=s.power;s.power=Math.round(s.power*1.5);
+    const sc=s.side==='p'?'lb':'lr';
+    addLog(`<span class='${sc}'>${s.side==='p'?'藍':'紅'}${REGION_NAMES[s.regionId]}</span> 蓄力 ×1.5：${old} → <span class='lg'>${s.power}</span>`);
+  });
+  renderRegions(); checkBattleEnd();
+};
+
+function checkBattleEnd(){
+  const alive=soldiers.filter(s=>s.alive);
+  if(alive.length<=1){declareWinner();return;}
+  if(!alive.some(s=>s.side==='p')||!alive.some(s=>s.side==='a'))declareWinner();
+}
+function declareWinner(){
+  if(battleDone)return; battleDone=true;
+  document.getElementById('next-btn').style.display='none';
+  const alive=soldiers.filter(s=>s.alive);
+  const pT=alive.filter(s=>s.side==='p').reduce((sum,s)=>sum+s.power,0);
+  const aT=alive.filter(s=>s.side==='a').reduce((sum,s)=>sum+s.power,0);
+  addRoundHeader('═ 戰鬥結束 ═');
+  addLog(`存活：藍方 ${alive.filter(s=>s.side==='p').length} 個，紅方 ${alive.filter(s=>s.side==='a').length} 個`);
+  addLog(`總戰力：<span class='lb'>玩家 ${pT}</span> vs <span class='lr'>對手 ${aT}</span>`);
+  setTimeout(()=>{
+    document.getElementById('res-p').textContent=pT;
+    document.getElementById('res-a').textContent=aT;
+    const title=document.getElementById('result-title'),sub=document.getElementById('result-sub');
+    const iWon=(myRole==='p'&&pT>aT)||(myRole==='a'&&aT>pT);
+    const isDraw=pT===aT;
+    if(isDraw){title.textContent='平局';title.className='result-title draw';sub.textContent='勢均力敵';}
+    else if(iWon){title.textContent='勝利';title.className='result-title win';sub.textContent=`${pT} vs ${aT}`;}
+    else{title.textContent='落敗';title.className='result-title lose';sub.textContent=`${aT} vs ${pT}`;}
+    show('result');
+  },1500);
+}
+window.autoFinish=function(){
+  let s=0;const run=()=>{if(battleDone||s++>60)return;const a=soldiers.filter(x=>x.alive);if(a.length<=1){declareWinner();return;}if(!a.some(x=>x.side==='p')||!a.some(x=>x.side==='a')){declareWinner();return;}nextRound();setTimeout(run,60);};run();
+};
+
+function addRoundHeader(txt){const log=document.getElementById('combat-log');const d=document.createElement('div');d.className='log-round';d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;}
+function addLog(html){const log=document.getElementById('combat-log');const d=document.createElement('div');d.className='log-entry';d.innerHTML=html;log.appendChild(d);log.scrollTop=log.scrollHeight;}
+function renderRegions(){
+  const grid=document.getElementById('regions-grid');grid.innerHTML='';
+  soldiers.forEach((s,i)=>{
+    const card=document.createElement('div');
+    card.className='region-card'+(s.alive&&s.side==='p'?' blue-won':s.alive&&s.side==='a'?' red-won':s.alive?'':' dead');
+    const ownerLabel=s.alive?(s.side==='p'?`<div class='region-owner blue-own'>藍方</div>`:`<div class='region-owner red-own'>紅方</div>`):`<div class='region-owner' style='color:var(--muted)'>消除</div>`;
+    card.innerHTML=`
+      <div class="region-title">${REGION_LABELS[i]}</div>
+      <div class="soldier-row">
+        <div class="soldier blue-s ${s.side!=='p'||!s.alive?'gone':''}">${Math.round(s.rawP)}</div>
+        <div class="vs-text">:</div>
+        <div class="soldier red-s ${s.side!=='a'||!s.alive?'gone':''}">${Math.round(s.rawA)}</div>
+      </div>
+      ${s.alive?`<div style="font-size:10px;color:var(--gold);margin-top:3px">⚔ ${Math.round(s.power)}</div>`:''}
+      ${ownerLabel}`;
+    grid.appendChild(card);
+  });
+}
+
+window.goTitle=window.goTitle||function(){clearGame();show('title');setTitleStatus('');};
+
+</script>
+</body>
+</html>
